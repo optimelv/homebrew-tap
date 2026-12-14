@@ -1,0 +1,45 @@
+name: Install Relay on a clean Mac
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_ANALYTICS: '1'
+
+jobs:
+  cask:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Install the public DMG via Homebrew
+        run: |
+          test "$(uname -m)" = arm64
+          test ! -e /Applications/Relay.app
+          brew install --cask optimelv/tap/relay
+          codesign --verify --deep --strict /Applications/Relay.app
+          plist=/Applications/Relay.app/Contents/Info.plist
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$plist")" = dev.relay.agenthub
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = "$(brew list --cask --versions relay | awk '{print $NF}')"
+          brew uninstall --cask optimelv/tap/relay
+          test ! -e /Applications/Relay.app
+  formula:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Build, check and remove Relay with the public formula
+        run: |
+          test "$(uname -m)" = arm64
+          test ! -e /Applications/Relay.app
+          brew install optimelv/tap/relay-installer && relay-installer install
+          relay-installer doctor
+          codesign --verify --deep --strict /Applications/Relay.app
+          plist=/Applications/Relay.app/Contents/Info.plist
+          test "$(plutil -extract CFBundleShortVersionString raw -o - "$plist")" = "$(relay-installer --version)"
+          relay-installer update
+          relay-installer uninstall
+          test ! -e /Applications/Relay.app
+          brew test optimelv/tap/relay-installer
+          brew uninstall optimelv/tap/relay-installer
